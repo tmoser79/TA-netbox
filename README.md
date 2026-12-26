@@ -153,6 +153,33 @@ NetBox `last_updated` is copied to `netbox_last_updated`. It is **not** mapped t
 
 This add-on indexes raw snapshots. Mapping those events into an ES lookup or entity-discovery source is a later search or ES configuration step.
 
+## CIM fields
+
+`default/props.conf` keeps `KV_MODE = json` and adds CIM Inventory aliases only where the snapshot already has a source field. Native JSON fields such as `serial`, `status`, `description`, `os`, `ip`, `mac`, `name`, and `interface` already use CIM Inventory names when NetBox provides them.
+
+| Sourcetype | CIM field | Source |
+| --- | --- | --- |
+| `netbox:device` | `dest_host`, `dest` | `nt_host` |
+| `netbox:device` | `dest_ip`, `dest` | `ip` |
+| `netbox:device` | `mac` | lowercased `mac` |
+| `netbox:device` | `vendor_product` | `vendor` and `product` |
+| `netbox:virtual_machine` | `dest_host`, `dest_ip`, `dest` | `nt_host`, `ip` |
+| `netbox:virtual_machine` | `hypervisor` | `primary_host` |
+| `netbox:virtual_machine` | `mac` | lowercased `mac` |
+| `netbox:ip_address` | `dest_host`, `dest_ip`, `dest` | `nt_host`, `ip` |
+| `netbox:ip_address` | `mac` | lowercased `mac` when present |
+| `netbox:mac_address` | `dest_host`, `dest` | `nt_host` |
+| `netbox:mac_address` | `mac` | lowercased `mac` |
+| `netbox:site` | none added | site records are locations, not compute or DNS events |
+
+Not mapped, because NetBox snapshots do not provide the source or the CIM meaning differs:
+
+- Inventory `dns` is a name server. The event field `dns` is the NetBox `dns_name`.
+- Inventory `enabled`, `family`, `version`, `cpu_*`, `mem`, and storage fields have no collected source.
+- `dest_bunit`, `dest_category`, `dest_priority`, and `cim_entity_zone` are left to asset correlation.
+- Network Resolution (DNS) describes query and response traffic. These sourcetypes are inventory snapshots, so `query`, `answer`, `message_type`, and related DNS fields are not created.
+- `netbox:site` has `status`, `description`, and `name`, but no host, IP, MAC, or serial to alias.
+
 ## Tests
 
 Tests mock HTTP and do not call a real NetBox.
