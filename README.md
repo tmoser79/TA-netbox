@@ -1,10 +1,10 @@
-# Tomas Moser Add-on for NetBox
+# Add-on for NetBox
 
 Splunk technology add-on, app id `TA-netbox`, that periodically polls the NetBox REST API and indexes a full inventory snapshot. It is meant to run on a **heavy forwarder** or Splunk Cloud input tier and supply NetBox as CMDB context for Splunk Enterprise Security Exposure Analytics.
 
 The collector takes a **full periodic snapshot**. It does not stream NetBox change events. Each successful run emits the current set of selected objects so later lookups and entity discovery can be rebuilt from a complete inventory.
 
-The app id and install folder stay `TA-netbox`. Splunk Cloud guidance requires a technology add-on id used with Enterprise Security to start with `TA-`, and reserves `Splunk_TA_` for apps built by Splunk. The Splunkbase display name starts with the author name and ends with `Add-on for NetBox`. The credential realm remains `TA-netbox`.
+The app id and install folder stay `TA-netbox`. The display name is `Add-on for NetBox`. The credential realm remains `TA-netbox`.
 
 ## Input design
 

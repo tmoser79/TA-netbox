@@ -1,7 +1,7 @@
 {
   "schemaVersion": "2.0.0",
   "info": {
-    "title": "Tomas Moser Add-on for NetBox",
+    "title": "Add-on for NetBox",
     "id": {
       "group": null,
       "name": "TA-netbox",
@@ -9,7 +9,7 @@
     },
     "author": [
       {
-        "name": "Tomas Moser",
+        "name": "TA-netbox",
         "email": null,
         "company": null
       }
