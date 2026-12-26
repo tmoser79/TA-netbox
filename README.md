@@ -1,5 +1,11 @@
 # Add-on for NetBox
 
+## About
+
+Add-on for NetBox is a Splunk technology add-on with app id `TA-netbox`. A modular input periodically polls the NetBox REST API and writes a full inventory snapshot. JSON fields are extracted at search time. The indexed events supply NetBox as CMDB context for Splunk Enterprise Security.
+
+The add-on is meant to run on a heavy forwarder or Splunk Cloud input tier.
+
 Splunk technology add-on, app id `TA-netbox`, that periodically polls the NetBox REST API and indexes a full inventory snapshot. It is meant to run on a **heavy forwarder** or Splunk Cloud input tier and supply NetBox as CMDB context for Splunk Enterprise Security Exposure Analytics.
 
 The collector takes a **full periodic snapshot**. It does not stream NetBox change events. Each successful run emits the current set of selected objects so later lookups and entity discovery can be rebuilt from a complete inventory.
