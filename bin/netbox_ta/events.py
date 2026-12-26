@@ -33,6 +33,96 @@ OBJECT_SPECS = {
         "sourcetype_suffix": "site",
         "object_type": "site",
     },
+    "interfaces": {
+        "endpoint": "/api/dcim/interfaces/",
+        "sourcetype_suffix": "interface",
+        "object_type": "interface",
+    },
+    "vm_interfaces": {
+        "endpoint": "/api/virtualization/interfaces/",
+        "sourcetype_suffix": "vm_interface",
+        "object_type": "vm_interface",
+    },
+    "prefixes": {
+        "endpoint": "/api/ipam/prefixes/",
+        "sourcetype_suffix": "prefix",
+        "object_type": "prefix",
+    },
+    "vrfs": {
+        "endpoint": "/api/ipam/vrfs/",
+        "sourcetype_suffix": "vrf",
+        "object_type": "vrf",
+    },
+    "vlans": {
+        "endpoint": "/api/ipam/vlans/",
+        "sourcetype_suffix": "vlan",
+        "object_type": "vlan",
+    },
+    "clusters": {
+        "endpoint": "/api/virtualization/clusters/",
+        "sourcetype_suffix": "cluster",
+        "object_type": "cluster",
+    },
+    "tenants": {
+        "endpoint": "/api/tenancy/tenants/",
+        "sourcetype_suffix": "tenant",
+        "object_type": "tenant",
+    },
+    "contacts": {
+        "endpoint": "/api/tenancy/contacts/",
+        "sourcetype_suffix": "contact",
+        "object_type": "contact",
+    },
+    "regions": {
+        "endpoint": "/api/dcim/regions/",
+        "sourcetype_suffix": "region",
+        "object_type": "region",
+    },
+    "locations": {
+        "endpoint": "/api/dcim/locations/",
+        "sourcetype_suffix": "location",
+        "object_type": "location",
+    },
+    "racks": {
+        "endpoint": "/api/dcim/racks/",
+        "sourcetype_suffix": "rack",
+        "object_type": "rack",
+    },
+    "platforms": {
+        "endpoint": "/api/dcim/platforms/",
+        "sourcetype_suffix": "platform",
+        "object_type": "platform",
+    },
+    "device_roles": {
+        "endpoint": "/api/dcim/device-roles/",
+        "sourcetype_suffix": "device_role",
+        "object_type": "device_role",
+    },
+    "manufacturers": {
+        "endpoint": "/api/dcim/manufacturers/",
+        "sourcetype_suffix": "manufacturer",
+        "object_type": "manufacturer",
+    },
+    "inventory_items": {
+        "endpoint": "/api/dcim/inventory-items/",
+        "sourcetype_suffix": "inventory_item",
+        "object_type": "inventory_item",
+    },
+    "virtual_chassis": {
+        "endpoint": "/api/dcim/virtual-chassis/",
+        "sourcetype_suffix": "virtual_chassis",
+        "object_type": "virtual_chassis",
+    },
+    "fhrp_groups": {
+        "endpoint": "/api/ipam/fhrp-groups/",
+        "sourcetype_suffix": "fhrp_group",
+        "object_type": "fhrp_group",
+    },
+    "services": {
+        "endpoint": "/api/ipam/services/",
+        "sourcetype_suffix": "service",
+        "object_type": "service",
+    },
 }
 
 DEFAULT_OBJECT_TYPES = list(OBJECT_SPECS.keys())
@@ -87,6 +177,24 @@ def shape_event(
         "ip_addresses": _shape_ip_address,
         "mac_addresses": _shape_mac_address,
         "sites": _shape_site,
+        "interfaces": _shape_interface,
+        "vm_interfaces": _shape_vm_interface,
+        "prefixes": _shape_prefix,
+        "vrfs": _shape_vrf,
+        "vlans": _shape_vlan,
+        "clusters": _shape_cluster,
+        "tenants": _shape_tenant,
+        "contacts": _shape_contact,
+        "regions": _shape_region,
+        "locations": _shape_location,
+        "racks": _shape_rack,
+        "platforms": _shape_platform,
+        "device_roles": _shape_device_role,
+        "manufacturers": _shape_manufacturer,
+        "inventory_items": _shape_inventory_item,
+        "virtual_chassis": _shape_virtual_chassis,
+        "fhrp_groups": _shape_fhrp_group,
+        "services": _shape_service,
     }[object_key]
     shaper(event, record)
     _ensure_mapping_fields(event)
@@ -220,6 +328,245 @@ def _shape_site(event: Dict[str, Any], record: Dict[str, Any]) -> None:
     event["mac"] = None
     event["dns"] = None
     event["serial"] = None
+
+
+def _shape_interface(event: Dict[str, Any], record: Dict[str, Any]) -> None:
+    name = _text(record.get("name"))
+    event["name"] = name
+    event["interface"] = name
+    event["nt_host"] = _nested_name(record.get("device"))
+    event["mac"] = _mac_value(record.get("mac_address") or record.get("primary_mac_address"))
+    event["enabled"] = record.get("enabled")
+    event["status"] = _enabled_status(record.get("enabled"))
+    event["type"] = _choice(record.get("type"))
+    event["mtu"] = record.get("mtu")
+    device = record.get("device") if isinstance(record.get("device"), dict) else {}
+    event["site"] = _nested_name(device.get("site"))
+    event["ip"] = None
+    event["dns"] = None
+    event["serial"] = None
+
+
+def _shape_vm_interface(event: Dict[str, Any], record: Dict[str, Any]) -> None:
+    name = _text(record.get("name"))
+    event["name"] = name
+    event["interface"] = name
+    event["nt_host"] = _nested_name(record.get("virtual_machine"))
+    event["mac"] = _mac_value(record.get("mac_address") or record.get("primary_mac_address"))
+    event["enabled"] = record.get("enabled")
+    event["status"] = _enabled_status(record.get("enabled"))
+    event["mtu"] = record.get("mtu")
+    event["site"] = None
+    event["ip"] = None
+    event["dns"] = None
+    event["serial"] = None
+
+
+def _shape_prefix(event: Dict[str, Any], record: Dict[str, Any]) -> None:
+    prefix = _text(record.get("prefix"))
+    event["prefix"] = prefix
+    event["name"] = prefix
+    event["status"] = _choice(record.get("status"))
+    event["vrf"] = _nested_name(record.get("vrf"))
+    event["tenant"] = _nested_name(record.get("tenant"))
+    event["vlan"] = _nested_name(record.get("vlan"))
+    event["role"] = _nested_name(record.get("role"))
+    scope = record.get("scope") if isinstance(record.get("scope"), dict) else {}
+    event["site"] = _nested_name(record.get("site")) or _nested_name(scope)
+    event["nt_host"] = None
+    event["ip"] = None
+    event["mac"] = None
+    event["dns"] = None
+    event["serial"] = None
+
+
+def _shape_vrf(event: Dict[str, Any], record: Dict[str, Any]) -> None:
+    event["name"] = _text(record.get("name"))
+    event["rd"] = _text(record.get("rd"))
+    event["tenant"] = _nested_name(record.get("tenant"))
+    event["enforce_unique"] = record.get("enforce_unique")
+    _clear_host_fields(event)
+
+
+def _shape_vlan(event: Dict[str, Any], record: Dict[str, Any]) -> None:
+    event["name"] = _text(record.get("name"))
+    event["vid"] = record.get("vid")
+    event["status"] = _choice(record.get("status"))
+    event["site"] = _nested_name(record.get("site"))
+    event["tenant"] = _nested_name(record.get("tenant"))
+    event["role"] = _nested_name(record.get("role"))
+    event["group"] = _nested_name(record.get("group"))
+    event["nt_host"] = None
+    event["ip"] = None
+    event["mac"] = None
+    event["dns"] = None
+    event["serial"] = None
+
+
+def _shape_cluster(event: Dict[str, Any], record: Dict[str, Any]) -> None:
+    event["name"] = _text(record.get("name"))
+    event["status"] = _choice(record.get("status"))
+    event["site"] = _nested_name(record.get("site"))
+    event["tenant"] = _nested_name(record.get("tenant"))
+    event["cluster_type"] = _nested_name(record.get("type"))
+    event["cluster_group"] = _nested_name(record.get("group"))
+    _clear_host_fields(event, keep_site=True)
+
+
+def _shape_tenant(event: Dict[str, Any], record: Dict[str, Any]) -> None:
+    event["name"] = _text(record.get("name"))
+    event["slug"] = _text(record.get("slug"))
+    event["tenant"] = event["name"]
+    event["group"] = _nested_name(record.get("group"))
+    _clear_host_fields(event)
+
+
+def _shape_contact(event: Dict[str, Any], record: Dict[str, Any]) -> None:
+    event["name"] = _text(record.get("name"))
+    event["title"] = _text(record.get("title"))
+    event["phone"] = _text(record.get("phone"))
+    event["email"] = _text(record.get("email"))
+    event["contact_group"] = _nested_name(record.get("group"))
+    _clear_host_fields(event)
+
+
+def _shape_region(event: Dict[str, Any], record: Dict[str, Any]) -> None:
+    event["name"] = _text(record.get("name"))
+    event["slug"] = _text(record.get("slug"))
+    event["region"] = event["name"]
+    event["parent"] = _nested_name(record.get("parent"))
+    _clear_host_fields(event)
+
+
+def _shape_location(event: Dict[str, Any], record: Dict[str, Any]) -> None:
+    event["name"] = _text(record.get("name"))
+    event["slug"] = _text(record.get("slug"))
+    event["status"] = _choice(record.get("status"))
+    event["site"] = _nested_name(record.get("site"))
+    event["tenant"] = _nested_name(record.get("tenant"))
+    event["parent"] = _nested_name(record.get("parent"))
+    event["location"] = event["name"]
+    event["nt_host"] = None
+    event["ip"] = None
+    event["mac"] = None
+    event["dns"] = None
+    event["serial"] = None
+
+
+def _shape_rack(event: Dict[str, Any], record: Dict[str, Any]) -> None:
+    event["name"] = _text(record.get("name"))
+    event["status"] = _choice(record.get("status"))
+    event["site"] = _nested_name(record.get("site"))
+    event["location"] = _nested_name(record.get("location"))
+    event["tenant"] = _nested_name(record.get("tenant"))
+    event["role"] = _nested_name(record.get("role"))
+    event["serial"] = _text(record.get("serial"))
+    event["asset_tag"] = _text(record.get("asset_tag"))
+    event["facility_id"] = _text(record.get("facility_id"))
+    event["rack"] = event["name"]
+    event["nt_host"] = None
+    event["ip"] = None
+    event["mac"] = None
+    event["dns"] = None
+
+
+def _shape_platform(event: Dict[str, Any], record: Dict[str, Any]) -> None:
+    event["name"] = _text(record.get("name"))
+    event["slug"] = _text(record.get("slug"))
+    event["platform"] = event["name"]
+    event["os"] = event["name"]
+    event["vendor"] = _nested_name(record.get("manufacturer"))
+    _clear_host_fields(event)
+
+
+def _shape_device_role(event: Dict[str, Any], record: Dict[str, Any]) -> None:
+    event["name"] = _text(record.get("name"))
+    event["slug"] = _text(record.get("slug"))
+    event["role"] = event["name"]
+    event["vm_role"] = record.get("vm_role")
+    _clear_host_fields(event)
+
+
+def _shape_manufacturer(event: Dict[str, Any], record: Dict[str, Any]) -> None:
+    event["name"] = _text(record.get("name"))
+    event["slug"] = _text(record.get("slug"))
+    event["vendor"] = event["name"]
+    _clear_host_fields(event)
+
+
+def _shape_inventory_item(event: Dict[str, Any], record: Dict[str, Any]) -> None:
+    event["name"] = _text(record.get("name"))
+    event["label"] = _text(record.get("label"))
+    event["serial"] = _text(record.get("serial"))
+    event["asset_tag"] = _text(record.get("asset_tag"))
+    event["part_id"] = _text(record.get("part_id"))
+    event["nt_host"] = _nested_name(record.get("device"))
+    event["vendor"] = _nested_name(record.get("manufacturer"))
+    event["role"] = _nested_name(record.get("role"))
+    device = record.get("device") if isinstance(record.get("device"), dict) else {}
+    event["site"] = _nested_name(device.get("site"))
+    event["status"] = None
+    event["ip"] = None
+    event["mac"] = None
+    event["dns"] = None
+
+
+def _shape_virtual_chassis(event: Dict[str, Any], record: Dict[str, Any]) -> None:
+    event["name"] = _text(record.get("name"))
+    event["domain"] = _text(record.get("domain"))
+    event["nt_host"] = _nested_name(record.get("master")) or event["name"]
+    master = record.get("master") if isinstance(record.get("master"), dict) else {}
+    event["site"] = _nested_name(master.get("site"))
+    event["member_count"] = record.get("member_count")
+    event["status"] = None
+    event["ip"] = None
+    event["mac"] = None
+    event["dns"] = None
+    event["serial"] = None
+
+
+def _shape_fhrp_group(event: Dict[str, Any], record: Dict[str, Any]) -> None:
+    event["name"] = _text(record.get("name")) or _text(record.get("display"))
+    event["protocol"] = _choice(record.get("protocol"))
+    event["group_id"] = record.get("group_id")
+    event["auth_type"] = _choice(record.get("auth_type"))
+    _clear_host_fields(event)
+
+
+def _shape_service(event: Dict[str, Any], record: Dict[str, Any]) -> None:
+    event["name"] = _text(record.get("name"))
+    event["protocol"] = _choice(record.get("protocol"))
+    ports = record.get("ports")
+    event["ports"] = ports if isinstance(ports, list) else ports
+    parent = record.get("parent") if isinstance(record.get("parent"), dict) else {}
+    event["nt_host"] = _nested_name(record.get("device")) or _nested_name(
+        record.get("virtual_machine")
+    ) or _nested_name(parent)
+    event["site"] = _nested_name(parent.get("site"))
+    event["ip"] = None
+    event["mac"] = None
+    event["dns"] = None
+    event["serial"] = None
+    event["status"] = None
+
+
+def _clear_host_fields(event: Dict[str, Any], keep_site: bool = False) -> None:
+    event["nt_host"] = None
+    event["ip"] = None
+    event["mac"] = None
+    event["dns"] = None
+    event["serial"] = None
+    event.setdefault("status", None)
+    if not keep_site:
+        event.setdefault("site", None)
+
+
+def _enabled_status(value: Any) -> Optional[str]:
+    if value is True:
+        return "enabled"
+    if value is False:
+        return "disabled"
+    return None
 
 
 def _first_ip(*candidates: Any) -> Dict[str, Optional[str]]:

@@ -16,12 +16,14 @@ def input_fingerprint(
     netbox_url: str,
     object_types: list,
     page_size: int,
+    field_allowlists: Optional[Dict[str, Any]] = None,
 ) -> str:
     material = json.dumps(
         {
             "netbox_url": netbox_url.rstrip("/"),
             "object_types": list(object_types),
             "page_size": int(page_size),
+            "field_allowlists": field_allowlists or {},
         },
         sort_keys=True,
         separators=(",", ":"),

@@ -9,7 +9,12 @@ from xml.etree import ElementTree
 from xml.sax.saxutils import escape
 
 from netbox_ta.client import DEFAULT_PAGE_SIZE, NetBoxClient, clamp_page_size, normalize_base_url
-from netbox_ta.collector import collect_snapshot, event_json, parse_object_types
+from netbox_ta.collector import (
+    collect_snapshot,
+    event_json,
+    parse_field_allowlists,
+    parse_object_types,
+)
 from netbox_ta.credentials import (
     DEFAULT_CREDENTIAL_NAME,
     DEFAULT_REALM,
@@ -19,7 +24,7 @@ from netbox_ta.credentials import (
 
 SCHEME = """<scheme>
   <title>NetBox inventory</title>
-  <description>Periodically poll the NetBox REST API and emit a full JSON snapshot of devices, virtual machines, IP addresses, MAC addresses, and sites.</description>
+  <description>Periodically poll the NetBox REST API and emit a full JSON snapshot of the selected NetBox object types.</description>
   <use_external_validation>true</use_external_validation>
   <streaming_mode>xml</streaming_mode>
   <use_single_instance>false</use_single_instance>
@@ -49,7 +54,12 @@ SCHEME = """<scheme>
       </arg>
       <arg name="object_types">
         <title>Object types</title>
-        <description>Comma-separated list: devices, virtual_machines, ip_addresses, mac_addresses, sites. Default is all five.</description>
+        <description>Comma-separated object types. Default is every implemented type, including devices, interfaces, prefixes, and the other CMDB objects listed in inputs.conf.spec.</description>
+        <required_on_create>false</required_on_create>
+      </arg>
+      <arg name="fields_devices">
+        <title>Device fields</title>
+        <description>Optional comma-separated allowlist of emitted device fields. Empty emits the whole object. object_type and id are always kept.</description>
         <required_on_create>false</required_on_create>
       </arg>
       <arg name="page_size">
@@ -61,6 +71,116 @@ SCHEME = """<scheme>
       <arg name="sourcetype">
         <title>Sourcetype prefix</title>
         <description>Prefix used to build per-object sourcetypes such as netbox:device. Default netbox.</description>
+        <required_on_create>false</required_on_create>
+      </arg>
+      <arg name="fields_virtual_machines">
+        <title>virtual_machines fields</title>
+        <description>Optional comma-separated allowlist of emitted virtual_machines fields. Empty emits the whole object. object_type and id are always kept.</description>
+        <required_on_create>false</required_on_create>
+      </arg>
+      <arg name="fields_ip_addresses">
+        <title>ip_addresses fields</title>
+        <description>Optional comma-separated allowlist of emitted ip_addresses fields. Empty emits the whole object. object_type and id are always kept.</description>
+        <required_on_create>false</required_on_create>
+      </arg>
+      <arg name="fields_mac_addresses">
+        <title>mac_addresses fields</title>
+        <description>Optional comma-separated allowlist of emitted mac_addresses fields. Empty emits the whole object. object_type and id are always kept.</description>
+        <required_on_create>false</required_on_create>
+      </arg>
+      <arg name="fields_sites">
+        <title>sites fields</title>
+        <description>Optional comma-separated allowlist of emitted sites fields. Empty emits the whole object. object_type and id are always kept.</description>
+        <required_on_create>false</required_on_create>
+      </arg>
+      <arg name="fields_interfaces">
+        <title>interfaces fields</title>
+        <description>Optional comma-separated allowlist of emitted interfaces fields. Empty emits the whole object. object_type and id are always kept.</description>
+        <required_on_create>false</required_on_create>
+      </arg>
+      <arg name="fields_vm_interfaces">
+        <title>vm_interfaces fields</title>
+        <description>Optional comma-separated allowlist of emitted vm_interfaces fields. Empty emits the whole object. object_type and id are always kept.</description>
+        <required_on_create>false</required_on_create>
+      </arg>
+      <arg name="fields_prefixes">
+        <title>prefixes fields</title>
+        <description>Optional comma-separated allowlist of emitted prefixes fields. Empty emits the whole object. object_type and id are always kept.</description>
+        <required_on_create>false</required_on_create>
+      </arg>
+      <arg name="fields_vrfs">
+        <title>vrfs fields</title>
+        <description>Optional comma-separated allowlist of emitted vrfs fields. Empty emits the whole object. object_type and id are always kept.</description>
+        <required_on_create>false</required_on_create>
+      </arg>
+      <arg name="fields_vlans">
+        <title>vlans fields</title>
+        <description>Optional comma-separated allowlist of emitted vlans fields. Empty emits the whole object. object_type and id are always kept.</description>
+        <required_on_create>false</required_on_create>
+      </arg>
+      <arg name="fields_clusters">
+        <title>clusters fields</title>
+        <description>Optional comma-separated allowlist of emitted clusters fields. Empty emits the whole object. object_type and id are always kept.</description>
+        <required_on_create>false</required_on_create>
+      </arg>
+      <arg name="fields_tenants">
+        <title>tenants fields</title>
+        <description>Optional comma-separated allowlist of emitted tenants fields. Empty emits the whole object. object_type and id are always kept.</description>
+        <required_on_create>false</required_on_create>
+      </arg>
+      <arg name="fields_contacts">
+        <title>contacts fields</title>
+        <description>Optional comma-separated allowlist of emitted contacts fields. Empty emits the whole object. object_type and id are always kept.</description>
+        <required_on_create>false</required_on_create>
+      </arg>
+      <arg name="fields_regions">
+        <title>regions fields</title>
+        <description>Optional comma-separated allowlist of emitted regions fields. Empty emits the whole object. object_type and id are always kept.</description>
+        <required_on_create>false</required_on_create>
+      </arg>
+      <arg name="fields_locations">
+        <title>locations fields</title>
+        <description>Optional comma-separated allowlist of emitted locations fields. Empty emits the whole object. object_type and id are always kept.</description>
+        <required_on_create>false</required_on_create>
+      </arg>
+      <arg name="fields_racks">
+        <title>racks fields</title>
+        <description>Optional comma-separated allowlist of emitted racks fields. Empty emits the whole object. object_type and id are always kept.</description>
+        <required_on_create>false</required_on_create>
+      </arg>
+      <arg name="fields_platforms">
+        <title>platforms fields</title>
+        <description>Optional comma-separated allowlist of emitted platforms fields. Empty emits the whole object. object_type and id are always kept.</description>
+        <required_on_create>false</required_on_create>
+      </arg>
+      <arg name="fields_device_roles">
+        <title>device_roles fields</title>
+        <description>Optional comma-separated allowlist of emitted device_roles fields. Empty emits the whole object. object_type and id are always kept.</description>
+        <required_on_create>false</required_on_create>
+      </arg>
+      <arg name="fields_manufacturers">
+        <title>manufacturers fields</title>
+        <description>Optional comma-separated allowlist of emitted manufacturers fields. Empty emits the whole object. object_type and id are always kept.</description>
+        <required_on_create>false</required_on_create>
+      </arg>
+      <arg name="fields_inventory_items">
+        <title>inventory_items fields</title>
+        <description>Optional comma-separated allowlist of emitted inventory_items fields. Empty emits the whole object. object_type and id are always kept.</description>
+        <required_on_create>false</required_on_create>
+      </arg>
+      <arg name="fields_virtual_chassis">
+        <title>virtual_chassis fields</title>
+        <description>Optional comma-separated allowlist of emitted virtual_chassis fields. Empty emits the whole object. object_type and id are always kept.</description>
+        <required_on_create>false</required_on_create>
+      </arg>
+      <arg name="fields_fhrp_groups">
+        <title>fhrp_groups fields</title>
+        <description>Optional comma-separated allowlist of emitted fhrp_groups fields. Empty emits the whole object. object_type and id are always kept.</description>
+        <required_on_create>false</required_on_create>
+      </arg>
+      <arg name="fields_services">
+        <title>services fields</title>
+        <description>Optional comma-separated allowlist of emitted services fields. Empty emits the whole object. object_type and id are always kept.</description>
         <required_on_create>false</required_on_create>
       </arg>
     </args>
@@ -137,6 +257,7 @@ def _run_stanza(definition: Dict[str, Any], stanza: Dict[str, Any]) -> None:
         raise ValueError("verify_ssl must be true; TLS certificate verification cannot be disabled")
     page_size = clamp_page_size(params.get("page_size") or DEFAULT_PAGE_SIZE)
     object_types = parse_object_types(params.get("object_types"))
+    field_allowlists = parse_field_allowlists(params)
     sourcetype_prefix = _sourcetype_prefix(params.get("sourcetype"))
     index = params.get("index") or "default"
     host = params.get("host") or definition.get("server_host")
@@ -169,6 +290,7 @@ def _run_stanza(definition: Dict[str, Any], stanza: Dict[str, Any]) -> None:
         checkpoint_dir=definition.get("checkpoint_dir") or None,
         input_name=stanza["name"],
         netbox_url=normalize_base_url(params["netbox_url"]),
+        field_allowlists=field_allowlists,
     )
 
     sys.stdout.write("</stream>\n")
@@ -205,6 +327,7 @@ def _write_event(
 def _validate_params(params: Dict[str, str]) -> None:
     normalize_base_url(params.get("netbox_url") or "")
     parse_object_types(params.get("object_types"))
+    parse_field_allowlists(params)
     if params.get("page_size"):
         clamp_page_size(params.get("page_size"))
     if params.get("verify_ssl") not in (None, ""):

@@ -17,8 +17,26 @@ Each run collects any combination of:
 | `ip_addresses` | `/api/ipam/ip-addresses/` | `netbox:ip_address` |
 | `mac_addresses` | `/api/dcim/mac-addresses/` | `netbox:mac_address` |
 | `sites` | `/api/dcim/sites/` | `netbox:site` |
+| `interfaces` | `/api/dcim/interfaces/` | `netbox:interface` |
+| `vm_interfaces` | `/api/virtualization/interfaces/` | `netbox:vm_interface` |
+| `prefixes` | `/api/ipam/prefixes/` | `netbox:prefix` |
+| `vrfs` | `/api/ipam/vrfs/` | `netbox:vrf` |
+| `vlans` | `/api/ipam/vlans/` | `netbox:vlan` |
+| `clusters` | `/api/virtualization/clusters/` | `netbox:cluster` |
+| `tenants` | `/api/tenancy/tenants/` | `netbox:tenant` |
+| `contacts` | `/api/tenancy/contacts/` | `netbox:contact` |
+| `regions` | `/api/dcim/regions/` | `netbox:region` |
+| `locations` | `/api/dcim/locations/` | `netbox:location` |
+| `racks` | `/api/dcim/racks/` | `netbox:rack` |
+| `platforms` | `/api/dcim/platforms/` | `netbox:platform` |
+| `device_roles` | `/api/dcim/device-roles/` | `netbox:device_role` |
+| `manufacturers` | `/api/dcim/manufacturers/` | `netbox:manufacturer` |
+| `inventory_items` | `/api/dcim/inventory-items/` | `netbox:inventory_item` |
+| `virtual_chassis` | `/api/dcim/virtual-chassis/` | `netbox:virtual_chassis` |
+| `fhrp_groups` | `/api/ipam/fhrp-groups/` | `netbox:fhrp_group` |
+| `services` | `/api/ipam/services/` | `netbox:service` |
 
-The default selection is all five types. One JSON event is written per object.
+The default selection is all of these types. One JSON event is written per object. `object_types` can still limit a stanza to a subset.
 
 ## Package the app
 
@@ -105,7 +123,7 @@ netbox_url = https://netbox.example.com
 credential_name = netbox_api_token
 credential_realm = TA-netbox
 verify_ssl = true
-object_types = devices,virtual_machines,ip_addresses,mac_addresses,sites
+object_types = devices,virtual_machines,ip_addresses,mac_addresses,sites,interfaces,vm_interfaces,prefixes,vrfs,vlans,clusters,tenants,contacts,regions,locations,racks,platforms,device_roles,manufacturers,inventory_items,virtual_chassis,fhrp_groups,services
 page_size = 250
 ```
 
@@ -114,11 +132,21 @@ page_size = 250
 | `netbox_url` | NetBox base URL. Must use `https` |
 | `credential_name` / `credential_realm` | Token location in the Splunk credential store |
 | `verify_ssl` | Must be `true`. TLS certificate verification cannot be disabled |
-| `object_types` | Subset of devices, virtual machines, IP addresses, MAC addresses, and sites |
+| `object_types` | Subset of the implemented NetBox object types. Default is all of them |
+| `fields_<object_type>` | Optional comma-separated allowlist for one type, for example `fields_devices = nt_host,ip,mac,status,site`. Empty or omitted emits the whole object. A non-empty list keeps the named fields plus `object_type` and `id` |
 | `sourcetype` | Prefix for per-object sourcetypes (`netbox` produces `netbox:device`, and so on) |
 | `index` | Destination index |
 | `interval` | Seconds between snapshots. `86400` is once per day |
 | `page_size` | REST page size, 1–1000 |
+
+To forward only selected fields for one type, set that type's allowlist. Leave the setting empty to emit the whole object:
+
+```ini
+fields_devices = nt_host,ip,mac,dns,serial,status,site
+fields_sites =
+```
+
+There is no checkbox UI for field selection. CIM aliases at search time can use only fields that the input actually emitted.
 
 Restart Splunk or reload inputs after saving the stanza.
 
@@ -171,6 +199,12 @@ This add-on indexes raw snapshots. Mapping those events into an ES lookup or ent
 | `netbox:mac_address` | `dest_host`, `dest` | `nt_host` |
 | `netbox:mac_address` | `mac` | lowercased `mac` |
 | `netbox:site` | none added | site records are locations, not compute or DNS events |
+| `netbox:interface` | `dest_host`, `dest`, `mac` | `nt_host`, lowercased `mac` |
+| `netbox:vm_interface` | `dest_host`, `dest`, `mac` | `nt_host`, lowercased `mac` |
+| `netbox:inventory_item` | `dest_host`, `dest` | `nt_host` |
+| `netbox:virtual_chassis` | `dest_host`, `dest` | `nt_host` |
+| `netbox:service` | `dest_host`, `dest` | `nt_host` |
+| other new sourcetypes | none added | no host, IP, or MAC source to alias |
 
 Not mapped, because NetBox snapshots do not provide the source or the CIM meaning differs:
 

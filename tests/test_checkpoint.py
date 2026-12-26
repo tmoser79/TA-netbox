@@ -8,7 +8,13 @@ from helpers import MockHttp, page
 
 from netbox_ta.checkpoint import load_checkpoint
 from netbox_ta.client import NetBoxAPIError, NetBoxClient
-from netbox_ta.collector import collect_snapshot
+from netbox_ta.collector import (
+    apply_field_allowlist,
+    collect_snapshot,
+    parse_field_allowlists,
+    parse_object_types,
+)
+from netbox_ta.events import DEFAULT_OBJECT_TYPES
 
 
 class CheckpointTests(unittest.TestCase):
@@ -103,6 +109,116 @@ class CheckpointTests(unittest.TestCase):
         )
         self.assertEqual(counts, {"devices": 1, "sites": 1})
         self.assertEqual(emitted, [("device", 1), ("site", 9)])
+
+    def test_default_object_types_include_the_added_cmdb_objects(self):
+        selected = parse_object_types(None)
+        self.assertEqual(selected, DEFAULT_OBJECT_TYPES)
+        for name in (
+            "interfaces",
+            "vm_interfaces",
+            "prefixes",
+            "vrfs",
+            "vlans",
+            "clusters",
+            "tenants",
+            "contacts",
+            "regions",
+            "locations",
+            "racks",
+            "platforms",
+            "device_roles",
+            "manufacturers",
+            "inventory_items",
+            "virtual_chassis",
+            "fhrp_groups",
+            "services",
+        ):
+            self.assertIn(name, selected)
+
+    def test_collects_a_new_endpoint_with_pagination(self):
+        first = "https://netbox.example.com/api/dcim/interfaces/?limit=1&start=0"
+        second = "https://netbox.example.com/api/dcim/interfaces/?limit=1&start=2"
+        http = MockHttp(
+            {
+                first: (
+                    200,
+                    {},
+                    page(
+                        [{"id": 1, "name": "Gi1/0/1", "device": {"name": "sw1"}}],
+                        next_url=second,
+                    ),
+                ),
+                second: (
+                    200,
+                    {},
+                    page([{"id": 2, "name": "Gi1/0/2", "device": {"name": "sw1"}}]),
+                ),
+            }
+        )
+        client = NetBoxClient(
+            "https://netbox.example.com",
+            "token",
+            page_size=1,
+            http_fn=http,
+            sleeper=lambda _: None,
+        )
+        emitted = []
+        counts = collect_snapshot(
+            client,
+            ["interfaces"],
+            lambda event, sourcetype: emitted.append((sourcetype, event["id"], event["nt_host"])),
+        )
+        self.assertEqual(counts, {"interfaces": 2})
+        self.assertEqual(
+            emitted,
+            [("netbox:interface", 1, "sw1"), ("netbox:interface", 2, "sw1")],
+        )
+
+    def test_empty_field_allowlist_emits_the_whole_object(self):
+        event = {"object_type": "device", "id": 1, "nt_host": "sw1", "source_record": {"id": 1}}
+        self.assertEqual(apply_field_allowlist(event, None), event)
+        self.assertEqual(parse_field_allowlists({"fields_devices": ""}), {})
+
+    def test_field_allowlist_keeps_named_fields_plus_identity(self):
+        allowlists = parse_field_allowlists({"fields_devices": "nt_host,ip"})
+        self.assertEqual(allowlists, {"devices": ["nt_host", "ip"]})
+        filtered = apply_field_allowlist(
+            {
+                "object_type": "device",
+                "id": 7,
+                "nt_host": "sw1",
+                "ip": "10.0.0.1",
+                "serial": "SN1",
+                "source_record": {"id": 7},
+            },
+            allowlists["devices"],
+        )
+        self.assertEqual(
+            filtered,
+            {"object_type": "device", "id": 7, "nt_host": "sw1", "ip": "10.0.0.1"},
+        )
+
+    def test_collect_snapshot_honors_a_type_field_allowlist(self):
+        url = "https://netbox.example.com/api/dcim/devices/?limit=50&start=0"
+        http = MockHttp({url: (200, {}, page([{"id": 1, "name": "sw1", "serial": "SN1"}]))})
+        client = NetBoxClient(
+            "https://netbox.example.com",
+            "token",
+            page_size=50,
+            http_fn=http,
+            sleeper=lambda _: None,
+        )
+        emitted = []
+        collect_snapshot(
+            client,
+            ["devices"],
+            lambda event, sourcetype: emitted.append(event),
+            field_allowlists={"devices": ["nt_host"]},
+        )
+        self.assertEqual(emitted[0]["nt_host"], "sw1")
+        self.assertEqual(emitted[0]["id"], 1)
+        self.assertNotIn("serial", emitted[0])
+        self.assertNotIn("source_record", emitted[0])
 
 
 if __name__ == "__main__":

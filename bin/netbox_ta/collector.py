@@ -36,6 +36,25 @@ def parse_object_types(value: Optional[str]) -> List[str]:
         "mac": "mac_addresses",
         "macs": "mac_addresses",
         "site": "sites",
+        "interface": "interfaces",
+        "vm_interface": "vm_interfaces",
+        "vminterface": "vm_interfaces",
+        "prefix": "prefixes",
+        "vrf": "vrfs",
+        "vlan": "vlans",
+        "cluster": "clusters",
+        "tenant": "tenants",
+        "contact": "contacts",
+        "region": "regions",
+        "location": "locations",
+        "rack": "racks",
+        "platform": "platforms",
+        "device_role": "device_roles",
+        "manufacturer": "manufacturers",
+        "inventory_item": "inventory_items",
+        "virtual_chassis": "virtual_chassis",
+        "fhrp_group": "fhrp_groups",
+        "service": "services",
     }
     selected = []
     for item in raw:
@@ -55,6 +74,50 @@ def parse_object_types(value: Optional[str]) -> List[str]:
     return selected
 
 
+ALWAYS_EMITTED_FIELDS = ("object_type", "id")
+
+
+def parse_field_allowlists(params: Optional[Dict[str, str]]) -> Dict[str, List[str]]:
+    """Return per-type field allowlists from fields_<object_type> settings.
+
+    An omitted or empty value means that type emits the whole shaped object.
+    """
+    allowlists: Dict[str, List[str]] = {}
+    if not params:
+        return allowlists
+    for object_key in DEFAULT_OBJECT_TYPES:
+        raw = params.get("fields_{0}".format(object_key))
+        if raw is None or str(raw).strip() == "":
+            continue
+        fields = []
+        for part in str(raw).split(","):
+            name = part.strip()
+            if not name:
+                continue
+            if not name.replace("_", "").isalnum() or name[0].isdigit():
+                raise ValueError(
+                    "fields_{0} contains an invalid field name {1!r}".format(
+                        object_key, name
+                    )
+                )
+            if name not in fields:
+                fields.append(name)
+        if fields:
+            allowlists[object_key] = fields
+    return allowlists
+
+
+def apply_field_allowlist(
+    event: Dict[str, Any],
+    fields: Optional[List[str]],
+) -> Dict[str, Any]:
+    if not fields:
+        return event
+    keep = set(fields)
+    keep.update(ALWAYS_EMITTED_FIELDS)
+    return {key: value for key, value in event.items() if key in keep}
+
+
 def collect_snapshot(
     client: NetBoxClient,
     object_types: Iterable[str],
@@ -63,14 +126,16 @@ def collect_snapshot(
     checkpoint_dir: Optional[str] = None,
     input_name: str = "default",
     netbox_url: Optional[str] = None,
+    field_allowlists: Optional[Dict[str, List[str]]] = None,
 ) -> Dict[str, int]:
     selected = list(object_types)
     snapshot_time = utc_now_iso()
     counts = {key: 0 for key in selected}
 
     ckpt_file = None
+    allowlists = field_allowlists or {}
     fingerprint = input_fingerprint(
-        netbox_url or client.base_url, selected, client.page_size
+        netbox_url or client.base_url, selected, client.page_size, allowlists
     )
     state = None
     if checkpoint_dir:
@@ -96,7 +161,7 @@ def collect_snapshot(
         ):
             for record in page["results"]:
                 event = shape_event(object_key, record, snapshot_time=snapshot_time)
-                emit(event, sourcetype)
+                emit(apply_field_allowlist(event, allowlists.get(object_key)), sourcetype)
                 counts[object_key] += 1
 
             if ckpt_file:

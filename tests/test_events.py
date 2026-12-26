@@ -130,6 +130,49 @@ class EventShapingTests(unittest.TestCase):
         self.assertEqual(sourcetype_for("mac_addresses"), "netbox:mac_address")
         self.assertEqual(sourcetype_for("ip_addresses"), "netbox:ip_address")
         self.assertEqual(sourcetype_for("virtual_machines"), "netbox:virtual_machine")
+        self.assertEqual(sourcetype_for("interfaces"), "netbox:interface")
+        self.assertEqual(sourcetype_for("prefixes"), "netbox:prefix")
+        self.assertEqual(sourcetype_for("services"), "netbox:service")
+
+    def test_additional_object_types_shape_cmdb_fields(self):
+        iface = shape_event(
+            "interfaces",
+            {
+                "id": 30,
+                "name": "Gi1/0/1",
+                "enabled": True,
+                "device": {"name": "edge-sw1", "site": {"name": "prg-dc1"}},
+                "mac_address": "AA-BB-CC-DD-EE-01",
+                "last_updated": "2026-12-04T00:00:00Z",
+            },
+        )
+        self.assertEqual(iface["nt_host"], "edge-sw1")
+        self.assertEqual(iface["interface"], "Gi1/0/1")
+        self.assertEqual(iface["status"], "enabled")
+        self.assertEqual(iface["site"], "prg-dc1")
+        self.assertNotIn("last_seen", iface)
+
+        prefix = shape_event(
+            "prefixes",
+            {
+                "id": 31,
+                "prefix": "10.1.2.0/24",
+                "status": {"value": "active"},
+                "vrf": {"name": "prod"},
+                "site": {"name": "prg-dc1"},
+            },
+        )
+        self.assertEqual(prefix["prefix"], "10.1.2.0/24")
+        self.assertEqual(prefix["status"], "active")
+        self.assertIsNone(prefix["nt_host"])
+
+        contact = shape_event(
+            "contacts",
+            {"id": 32, "name": "Netops", "email": "netops@example.com"},
+        )
+        self.assertEqual(contact["name"], "Netops")
+        self.assertEqual(contact["email"], "netops@example.com")
+        self.assertIsNone(contact["ip"])
 
 
 if __name__ == "__main__":
