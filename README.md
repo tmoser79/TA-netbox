@@ -54,7 +54,7 @@ splunk-appinspect inspect TA-netbox.tgz --mode precert --included-tags private_c
 $SPLUNK_HOME/bin/splunk cmd python $SPLUNK_HOME/etc/apps/TA-netbox/bin/netbox.py --scheme
 ```
 
-Search-time field extraction for the JSON sourcetypes is defined in `default/props.conf` and should also be present on search heads.
+Search-time field extraction for the JSON sourcetypes is defined in `default/props.conf` with `KV_MODE = json`. The add-on does not use indexed JSON extraction. Install the app on search heads so those props are available at search time.
 
 The modular input declares `python.version = python3` and `python.required = 3.9, 3.13`. Splunk selects the highest available interpreter from that list. The collector uses the standard library only.
 
@@ -135,7 +135,7 @@ A daily interval matches typical CMDB enrichment cadence. The script runs once p
 
 ## Event fields
 
-Each event is one JSON object. Flattened fields intended for later Exposure Analytics mapping:
+Each event is one JSON object. Splunk extracts the JSON keys at search time. Flattened fields intended for later Exposure Analytics mapping:
 
 | Field | Typical NetBox source |
 | --- | --- |
