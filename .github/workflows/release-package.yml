@@ -50,3 +50,21 @@ jobs:
           base="${GITHUB_REPOSITORY#*/}-${TAG//\//-}"
           gh release upload "$TAG" "$RUNNER_TEMP/$base.tgz" "$RUNNER_TEMP/$base.zip" \
             --repo "$GITHUB_REPOSITORY" --clobber
+
+      - name: Link the installable packages above the source archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base="${GITHUB_REPOSITORY#*/}-${TAG//\//-}"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets,body |
+            jq -r --arg base "$base" '
+              def package($ext): first(.assets[] | select(.name == ($base + $ext)) | .url);
+              if (.body // "" | startswith("**Install the Splunk add-on**")) then empty
+              else
+                "**Install the Splunk add-on** · [Download TGZ](\(package(".tgz"))) · [Download ZIP](\(package(".zip")))\n\n" +
+                "Both packages extract to `TA-netbox/`. GitHub’s Source code archives include the tag in the folder name.\n\n" +
+                (.body // "")
+              end' > "$RUNNER_TEMP/notes.md"
+          if [[ -s "$RUNNER_TEMP/notes.md" ]]; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
