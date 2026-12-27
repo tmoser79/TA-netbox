@@ -48,6 +48,8 @@ The default selection is all of these types. One JSON event is written per objec
 
 ## Package the app
 
+[Create a release with the title TA-netbox](https://github.com/tmoser79/TA-netbox/releases/new?title=TA-netbox). Choose a tag and publish the release. GitHub Actions attaches the tagged TGZ and ZIP packages, both with a single `TA-netbox/` directory.
+
 Build a Cloud-ready archive that extracts to a single `TA-netbox` directory. Exclude tests, Git metadata, bytecode, and hidden files.
 
 ```bash
