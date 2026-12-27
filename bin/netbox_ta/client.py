@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import json
-import ssl
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from functools import partial
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 from netbox_ta.auth import authorization_header
@@ -29,15 +29,19 @@ class NetBoxAPIError(RuntimeError):
 HttpFn = Callable[[str, str, Dict[str, str], float, bool], Tuple[int, Dict[str, str], bytes]]
 
 
-def normalize_base_url(netbox_url: str) -> str:
-    if not netbox_url or not str(netbox_url).strip():
+def normalize_base_url(netbox_url: str, *, allow_http: bool = False) -> str:
+    url = str(netbox_url or "").strip().rstrip("/")
+    if not url:
         raise ValueError("netbox_url is required")
-    url = str(netbox_url).strip().rstrip("/")
-    parsed = urllib.parse.urlparse(url)
-    if parsed.scheme != "https" or not parsed.netloc:
-        raise ValueError("netbox_url must be an https URL")
-    if url.endswith("/api"):
-        url = url[: -len("/api")]
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme != "https" and not (parsed.scheme == "http" and allow_http):
+        raise ValueError("Use HTTPS or explicitly enable Allow HTTP for this NetBox account")
+    if (not parsed.hostname or parsed.username is not None or parsed.query or parsed.fragment
+            or parsed.port == 0 or any(c.isspace() or c == "\\" for c in url)):
+        raise ValueError("Invalid NetBox base URL")
+    for suffix in ("/api/status", "/api"):
+        if url.endswith(suffix):
+            return url[:-len(suffix)]
     return url
 
 
@@ -53,23 +57,31 @@ def clamp_page_size(page_size: Any) -> int:
     return size
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        # Never pass the Authorization header to a redirect target.
+        return None
+
+
 def default_http(
     method: str,
     url: str,
     headers: Dict[str, str],
     timeout: float,
     verify_ssl: bool,
+    *, allow_http: bool = False,
 ) -> Tuple[int, Dict[str, str], bytes]:
     if method.upper() != "GET":
         raise NetBoxAPIError("NetBox client only issues GET requests")
     if not verify_ssl:
         raise NetBoxAPIError("TLS certificate verification cannot be disabled")
-    if urllib.parse.urlparse(url).scheme != "https":
-        raise NetBoxAPIError("NetBox client only issues HTTPS requests")
+    scheme = urllib.parse.urlsplit(url).scheme
+    if scheme != "https" and not (allow_http and scheme == "http"):
+        raise NetBoxAPIError("HTTP requires explicit permission for this account")
     request = urllib.request.Request(url, method="GET", headers=headers)
-    context = ssl.create_default_context()
+    opener = urllib.request.build_opener(NoRedirect())
     try:
-        response = urllib.request.urlopen(request, timeout=timeout, context=context)
+        response = opener.open(request, timeout=timeout)
         try:
             status = getattr(response, "status", None) or response.getcode()
             raw_headers = {k.lower(): v for k, v in response.headers.items()}
@@ -94,14 +106,16 @@ class NetBoxClient:
         max_retries: int = DEFAULT_RETRIES,
         http_fn: Optional[HttpFn] = None,
         sleeper: Callable[[float], None] = time.sleep,
+        allow_http: bool = False,
     ):
-        self.base_url = normalize_base_url(netbox_url)
+        self.base_url = normalize_base_url(netbox_url, allow_http=allow_http)
+        self.origin = urllib.parse.urlsplit(self.base_url)[:2]
         self.token = token
         self.verify_ssl = bool(verify_ssl)
         self.page_size = clamp_page_size(page_size)
         self.timeout = float(timeout)
         self.max_retries = int(max_retries)
-        self.http_fn = http_fn or default_http
+        self.http_fn = http_fn or partial(default_http, allow_http=allow_http)
         self.sleeper = sleeper
         self.auth_header = authorization_header(token)
 
@@ -222,6 +236,9 @@ class NetBoxClient:
         return urllib.parse.urljoin(self.base_url + "/", next_url)
 
     def _get_with_retries(self, url: str) -> Tuple[int, Dict[str, str], bytes]:
+        # NetBox next links and checkpoints may be absolute URLs.
+        if urllib.parse.urlsplit(url)[:2] != self.origin:
+            raise NetBoxAPIError("Refusing to send the API token to a different NetBox origin")
         attempt = 0
         last_error: Optional[Exception] = None
         while attempt <= self.max_retries:

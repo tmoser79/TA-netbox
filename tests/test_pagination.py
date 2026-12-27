@@ -105,6 +105,16 @@ class PaginationTests(unittest.TestCase):
         with self.assertRaises(NetBoxAPIError):
             default_http("POST", "https://netbox.example.com/api/dcim/devices/", {}, 5, True)
 
+    def test_account_opt_in_does_not_follow_cross_origin_pagination(self):
+        from netbox_ta.client import NetBoxAPIError
+        from unittest.mock import Mock
+        http = Mock()
+        client = NetBoxClient("http://lab.example:8000", "test-token", allow_http=True, http_fn=http)
+        for url in ["http://other.example:8000/api/", "http://lab.example/api/", "https://lab.example:8000/api/"]:
+            with self.assertRaises(NetBoxAPIError):
+                client.get_json(url)
+        http.assert_not_called()
+
     def test_rejects_plaintext_http_and_disabled_tls(self):
         from netbox_ta.client import default_http, normalize_base_url
 

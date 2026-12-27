@@ -52,6 +52,12 @@ SCHEME = """<scheme>
         <description>Realm of the API token in the Splunk credential store.</description>
         <required_on_create>false</required_on_create>
       </arg>
+      <arg name="allow_http">
+        <title>Allow HTTP (legacy URL only)</title>
+        <description>Permit sending the token over unencrypted HTTP for this legacy URL. Named accounts control their own transport.</description>
+        <required_on_create>false</required_on_create>
+        <data_type>boolean</data_type>
+      </arg>
       <arg name="verify_ssl">
         <title>Verify TLS</title>
         <description>Verify the NetBox TLS certificate. Must be true.</description>
@@ -252,7 +258,7 @@ def _run_stanza(definition: Dict[str, Any], stanza: Dict[str, Any]) -> None:
 
         url, token = load_account(definition.get("session_key") or "", params["account"])
     else:
-        url = params["netbox_url"]
+        url = normalize_base_url(params["netbox_url"], allow_http=_as_bool(params.get("allow_http"), default=False))
         token = fetch_splunk_credential(
             server_uri=definition.get("server_uri") or "",
             session_key=definition.get("session_key") or "",
@@ -273,6 +279,8 @@ def _run_stanza(definition: Dict[str, Any], stanza: Dict[str, Any]) -> None:
 
     client = NetBoxClient(
         netbox_url=url,
+        # The validated URL already includes the transport choice for this specific account or stanza.
+        allow_http=url.startswith("http://"),
         token=token,
         verify_ssl=verify_ssl,
         page_size=page_size,
@@ -297,7 +305,7 @@ def _run_stanza(definition: Dict[str, Any], stanza: Dict[str, Any]) -> None:
         sourcetype_prefix=sourcetype_prefix,
         checkpoint_dir=definition.get("checkpoint_dir") or None,
         input_name=stanza["name"],
-        netbox_url=normalize_base_url(url),
+        netbox_url=url,
         field_allowlists=field_allowlists,
     )
 
@@ -334,7 +342,7 @@ def _write_event(
 
 def _validate_params(params: Dict[str, str]) -> None:
     if not params.get("account"):
-        normalize_base_url(params.get("netbox_url") or "")
+        normalize_base_url(params.get("netbox_url") or "", allow_http=_as_bool(params.get("allow_http"), default=False))
     parse_object_types(params.get("object_types"))
     parse_field_allowlists(params)
     if params.get("page_size"):

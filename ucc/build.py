@@ -66,6 +66,13 @@ def build():
         for folder in ("bin", "default", "README", "metadata"):
             shutil.copytree(ROOT / folder, app / folder, dirs_exist_ok=True,
                             ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        # Append to the UCC routes so generated input and account endpoints stay intact.
+        for name in ("restmap.conf", "web.conf"):
+            with (app / "default" / name).open("a") as out:
+                out.write((UCC / ("test-" + name)).read_text())
+        custom = app / "appserver/static/js/build/custom"
+        custom.mkdir(exist_ok=True)
+        shutil.copy2(UCC / "test_connection.js", custom)
         shutil.copy2(ROOT / "README.md", app)
         if destination.exists():
             shutil.rmtree(destination)

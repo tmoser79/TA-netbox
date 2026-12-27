@@ -46,17 +46,24 @@
               "label": "NetBox URL",
               "field": "netbox_url",
               "required": true,
-              "help": "Trusted HTTPS base URL, e.g. https://netbox.example.com. Omit /api. Create a separate account for each server.",
+              "help": "Base URL including port, for example https://netbox.example.com or http://netbox.example.com:8000. Use a separate account per server.",
               "options": {
                 "disableonEdit": true
               },
               "validators": [
                 {
                   "type": "regex",
-                  "pattern": "^https://[^\\s/@?#]+(?:/[^\\s?#]*)?$",
-                  "errorMsg": "Use an HTTPS URL without embedded credentials, query or fragment."
+                  "pattern": "^https?://[^\\s/@?#]+(?:/[^\\s?#]*)?$",
+                  "errorMsg": "Enter a base URL without user info, query or fragment."
                 }
               ]
+            },
+            {
+              "type": "checkbox",
+              "field": "allow_http",
+              "label": "Allow HTTP (unencrypted)",
+              "defaultValue": false,
+              "help": "Only for a trusted network. Sending a token over HTTP exposes it in transit. HTTPS certificates are always verified."
             },
             {
               "type": "text",
@@ -72,6 +79,15 @@
                   "errorMsg": "Enter the token only, without spaces or an authorization prefix."
                 }
               ]
+            },
+            {
+              "type": "custom",
+              "field": "connection_test",
+              "label": "Connection",
+              "options": {
+                "type": "external",
+                "src": "test_connection"
+              }
             }
           ],
           "title": "Account"
@@ -221,7 +237,7 @@
   "meta": {
     "name": "TA-netbox",
     "restRoot": "TA-netbox",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "displayName": "Add-on for NetBox",
     "schemaVersion": "0.0.10",
     "supportedThemes": [

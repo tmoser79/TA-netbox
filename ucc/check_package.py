@@ -30,4 +30,13 @@ for name in ("account", "netbox"):
     assert (app / "bin" / ("TA-netbox_rh_" + name + ".py")).is_file()
     assert "TA-netbox_" + name in (app / "default/restmap.conf").read_text()
 assert not any(app.rglob("*.so")), "Build contains platform-dependent native libraries"
+control = next(f for f in account["entity"] if f["field"] == "connection_test")
+opt_in = next(f for f in account["entity"] if f["field"] == "allow_http")
+assert opt_in["type"] == "checkbox" and not opt_in["defaultValue"]
+assert "allow_http" in args
+assert control["type"] == "custom"
+assert (app / "appserver/static/js/build/custom/test_connection.js").is_file()
+assert (app / "bin/TA-netbox_rh_test.py").is_file()
+assert "members = TA-netbox_test" in (app / "default/restmap.conf").read_text()
+assert "pattern = TA-netbox_test" in (app / "default/web.conf").read_text()
 print("UCC navigation, forms, REST handlers and modular input scheme OK")

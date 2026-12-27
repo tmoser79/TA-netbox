@@ -6,7 +6,7 @@ account = <string>
 netbox_url = <string>
 * For legacy inputs with no account only.
 * Base URL of the NetBox instance, for example https://netbox.example.com
-* Must use https. Plain HTTP is rejected.
+* Use https unless allow_http is explicitly enabled on this legacy stanza.
 * Do not include a trailing /api path; the add-on appends REST endpoints itself.
 
 credential_name = <string>
@@ -17,6 +17,11 @@ credential_name = <string>
 credential_realm = <string>
 * Realm of the NetBox API token in the Splunk credential store.
 * Default: TA-netbox
+
+allow_http = <boolean>
+* Default false. Legacy URL inputs only. True permits transmitting the API
+  token over plain HTTP. Named accounts use the setting on their own account.
+* This setting never disables certificate verification on HTTPS.
 
 verify_ssl = <boolean>
 * Verify the TLS certificate presented by NetBox.

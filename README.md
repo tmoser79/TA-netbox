@@ -50,10 +50,24 @@ The default selection is all of these types. One JSON event is written per objec
 
 Open **Apps → Add-on for NetBox → Inputs** on the heavy forwarder. The landing page lists this server's inputs, account, destination index, interval and status. Admins can create, edit, clone, enable, disable and delete input stanzas.
 
-1. In **Configuration → Account → Add**, enter a name such as `home`, the HTTPS base URL of your NetBox and a complete read-only API token. Splunk UCC encrypts the token in the collector's credential store. Use a URL trusted by the collector and omit the API path. Each account binds a token to a specific server.
-2. Open **Inputs → Create New Input**. Name the input, choose the account, enter the interval in seconds and select the destination index. For a first snapshot choose `devices`, `virtual_machines` and `ip_addresses`. Adjust the API page size and optional comma-separated field lists if needed.
-3. Save with **Add** and check the Status column. Enable the input if it is disabled. To change the schedule, use **Edit** on that row. The same account can serve several inputs.
-4. Verify the resulting events on the search head with `index=netbox sourcetype=netbox:* | stats count by sourcetype`. Use the selected index. In a distributed deployment create the account and input only on the collector. Keep the search-head copy for search-time knowledge objects.
+1. In **Configuration → Account → Add**, enter a name such as `home`, the base URL including scheme and port (e.g. `http://netbox.example.com:8000` with **Allow HTTP (unencrypted)** selected, or `https://netbox.example.com`) and a complete read-only API token. Splunk UCC encrypts the token in the collector's credential store. Use a URL trusted by the collector and omit the API path. Each account binds a token to a specific server.
+2. Click **Test connection** before saving the account. The collector issues one GET to `/api/status/` with the same authorization header as the scheduled input. A successful response shows the HTTP status and NetBox version. Then use **Test devices** to check read access to `/api/dcim/devices/?limit=1`. The form shows the number of visible devices if NetBox returns a count. Neither test saves the form or indexes an event. Click **Add** to save.
+3. Open **Inputs → Create New Input**. Name the input, choose the account, enter the interval in seconds and select the destination index. For a first snapshot choose only `devices` and set a short interval such as 300 seconds. Add the other inventory types after verifying access. Adjust the API page size and optional comma-separated field lists if needed.
+4. Save with **Add** and check the Status column. Enable the input if it is disabled. To change the schedule, use **Edit** on that row. The same account can serve several inputs.
+5. Verify the resulting events on the search head with `index=netbox sourcetype=netbox:* | stats count by sourcetype`. Use the selected index. In a distributed deployment create the account and input only on the collector. Keep the search-head copy for search-time knowledge objects.
+
+### Test a stored connection
+
+On **Configuration → Account**, choose **Edit** and click **Test connection**. Leave the token blank to test the encrypted credential on this collector. Enter a replacement token to test it before saving. To test a different URL, use a new account. The test requires the Splunk `admin_all_objects` capability and runs on the Splunk instance serving the page.
+
+HTTPS is the default. For a server using unencrypted HTTP, create a **new account** with the explicit base URL (e.g. `http://netbox.example.com:8000`) and select **Allow HTTP (unencrypted)**. This per-account setting permits the full read-only token to travel unencrypted across that link for both tests and scheduled collection. Restrict its allowed source address to the collector. Without this selection an HTTP status check is anonymous and authenticated HTTP polling is rejected. For a legacy stanza with its own netbox_url, set `allow_http = true` explicitly. A named account always uses its saved URL and permission. TLS verification stays mandatory on HTTPS. Redirects and pagination links to other origins are refused.
+
+If `https://host` gives **Connection refused** and the published NetBox port speaks HTTP on 8000, use the actual scheme and port. The account page selects the target. An HTTPS listener on 443 must be configured separately at the server or reverse proxy.
+
+- **200 + NetBox version** confirms a recognizable status response. Some NetBox instances allow anonymous status checks. Check snapshot events separately for inventory permissions.
+- **401 / 403**: check token value, expiry, allowed client IPs and the API user's access.
+- **404 or redirect**: confirm the final base URL and proxy path.
+- **TLS, DNS or timeout**: check certificate trust and connectivity on the collection tier.
 
 Use the generated TGZ or ZIP from the release assets. The GitHub source archives omit the generated UCC views, REST handlers and libraries. On upgrade, preserve the existing local configuration. Existing stanzas using `netbox_url` and credential-store references still work. To migrate a stanza, create an account on this host and select it when editing that input. The account supplies both URL and token. Avoid scheduling a second input for the same inventory.
 
@@ -149,7 +163,7 @@ page_size = 250
 
 | Setting | Purpose |
 | --- | --- |
-| `netbox_url` | NetBox base URL. Must use `https` |
+| `netbox_url` | Legacy base URL, HTTPS by default |
 | `credential_name` / `credential_realm` | Token location in the Splunk credential store |
 | `verify_ssl` | Must be `true`. TLS certificate verification cannot be disabled |
 | `object_types` | Subset of the implemented NetBox object types. Default is all of them |
@@ -179,7 +193,7 @@ A daily interval matches typical CMDB enrichment cadence. The script runs once p
 - Transient HTTP failures (`429`, `500`, `502`, `503`, `504`) and connection errors are retried with backoff.
 - After each successfully indexed page the input writes a checkpoint under the modular-input checkpoint directory. A failed run resumes at the unfinished page instead of skipping the rest of that object type. The checkpoint is removed only after every selected type finishes. The next successful interval starts a new full snapshot from the beginning.
 - Authentication uses `Authorization: Bearer nbt_...` for v2 tokens and `Authorization: Token ...` for legacy v1 tokens.
-- NetBox is contacted only over HTTPS with certificate verification enabled. The input uses its local session key to resolve a UCC connection or legacy credential-store reference.
+- HTTPS certificates are always verified. Plain HTTP with a token requires explicit permission on each account or legacy input.
 
 ## Event fields
 
