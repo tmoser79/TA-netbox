@@ -18,6 +18,49 @@ class ConnectionTests(unittest.TestCase):
         self.request = handler.start()
         self.addCleanup(handler.stop)
 
+    def test_rejects_missing_or_masked_v2_secret_before_sending(self):
+        for token in ("nbt_onlykey", "nbt_key.", "nbt_key.<TOKEN>", "nbt_key.******", "nbt_key.abc..."):
+            with self.subTest(token=token):
+                code, msg = connection.check_status("https://lab.example", token)
+                self.assertEqual(code, 0)
+                self.assertIn("v2", msg)
+                self.assertNotIn(token, msg)
+        self.request.assert_not_called()
+
+    def test_known_denials_are_identified_without_echoing_errors(self):
+        import json
+        for detail, expected in [
+            ("Invalid v2 token", "v2 token"),
+            ("Source IP 192.0.2.7 is not permitted to authenticate using this token.", "192.0.2.7"),
+            ("Source IP 2001:db8::1 is not permitted to authenticate using this token.", "2001:db8::1"),
+            ("Token expired", "expired"),
+            ("Token disabled", "disabled"),
+            ("User inactive", "inactive"),
+            ("Authentication credentials were not provided.", "Authorization"),
+            ("You do not have permission to perform this action.", "view permissions"),
+            ("Invalid authorization header: secret-echo", "header"),
+            ("Source IP secret-echo is not permitted to authenticate using this token.", "denied"),
+        ]:
+            with self.subTest(reason=detail):
+                self.request.return_value = (403, json.dumps({"detail": detail, "token":"secret-echo"}).encode())
+                code, msg = connection.check_status("http://netbox.example:8000", "nbt_key.dummy", allow_http=True)
+                self.assertEqual(code, 403)
+                self.assertIn(expected, msg)
+                self.assertNotIn("secret-echo", msg)
+
+    def test_real_http_error_path_keeps_only_the_authentication_reason(self):
+        from io import BytesIO
+        from urllib.error import HTTPError
+        self.handler.stop()
+        response = HTTPError("https://cmdb/api/status/", 403, "Forbidden", {},
+                             BytesIO(b'{"detail":"Invalid v2 token","private":"secret"}'))
+        with patch.object(connection.urllib.request, "build_opener") as build:
+            build.return_value.open.side_effect = response
+            code, msg = connection.check_status("https://cmdb", "nbt_key.dummy")
+        self.assertEqual(code, 403)
+        self.assertIn("v2 token", msg)
+        self.assertNotIn("private", msg)
+
     def test_api_status_uses_collector_auth_and_subpath(self):
         code, message = connection.check_connection(
             "session", netbox_url="https://cmdb.example:8000/lab/api/",

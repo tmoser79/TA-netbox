@@ -9,6 +9,7 @@ import urllib.parse
 import urllib.request
 
 from netbox_ta.account import http_enabled, load_account
+from netbox_ta.auth import IncompleteToken, permission_error
 from netbox_ta.client import NetBoxClient, NoRedirect, normalize_base_url
 from netbox_ta.credentials import CredentialError
 
@@ -23,8 +24,9 @@ def status_request(url, headers):
         with opener.open(request, timeout=TIMEOUT) as response:
             return response.status, response.read(MAX_BODY + 1)
     except urllib.error.HTTPError as error:
-        error.close()
-        return error.code, b""
+        with error:
+            body = error.read(8193) if error.code in (401, 403) and error.fp else b""
+            return error.code, body
 
 
 def check_status(url, token, probe="status", *, allow_http=False):
@@ -47,6 +49,8 @@ def check_status(url, token, probe="status", *, allow_http=False):
         headers.update({"Content-Type": "application/json", "Accept": "application/json; indent=4"})
         path = "/api/status/" if probe == "status" else "/api/dcim/devices/?limit=1"
         code, body = status_request(base + path, headers)
+    except IncompleteToken as exc:
+        return 0, str(exc)
     except ValueError:
         return 0, "Check the NetBox base URL and token."
     except (OSError, urllib.error.URLError) as exc:
@@ -64,10 +68,10 @@ def check_status(url, token, probe="status", *, allow_http=False):
 
     if public and code in (401, 403):
         return code, "Server reached. Anonymous access denied. Enable Allow HTTP or use HTTPS to test the token."
+    if code in (401, 403):
+        return code, permission_error(body, code, path)
     if code != 200:
         messages = {
-            401: "Authentication failed. Check the full token and its expiry.",
-            403: "Access denied. Check token, source IP and NetBox view permissions.",
             404: "API endpoint not found. Check the NetBox base URL.",
             429: "Rate limit reached. Try again later.",
         }

@@ -10,7 +10,7 @@ import urllib.request
 from functools import partial
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
-from netbox_ta.auth import authorization_header
+from netbox_ta.auth import authorization_header, permission_error
 
 
 RETRY_STATUSES = {429, 500, 502, 503, 504}
@@ -129,7 +129,10 @@ class NetBoxClient:
     def get_json(self, url: str) -> Dict[str, Any]:
         status, headers, body = self._get_with_retries(url)
         if status < 200 or status >= 300:
-            snippet = body.decode("utf-8", "replace")[:500]
+            if status in (401, 403):
+                snippet = permission_error(body, status, url)
+            else:
+                snippet = body.decode("utf-8", "replace")[:500]
             raise NetBoxAPIError(
                 "NetBox GET {0} failed with HTTP {1}: {2}".format(url, status, snippet),
                 status=status,

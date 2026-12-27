@@ -71,7 +71,7 @@
               "field": "api_token",
               "required": true,
               "encrypted": true,
-              "help": "Paste the full read-only NetBox token without the Authorization header. Splunk encrypts this value.",
+              "help": "For v2 paste the whole nbt_<key>.<secret> value shown once at creation. Omit Bearer, quotes and angle brackets. The visible key alone is insufficient.",
               "validators": [
                 {
                   "type": "regex",
@@ -237,7 +237,7 @@
   "meta": {
     "name": "TA-netbox",
     "restRoot": "TA-netbox",
-    "version": "1.1.1",
+    "version": "1.1.2",
     "displayName": "Add-on for NetBox",
     "schemaVersion": "0.0.10",
     "supportedThemes": [

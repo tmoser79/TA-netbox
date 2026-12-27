@@ -65,7 +65,7 @@ HTTPS is the default. For a server using unencrypted HTTP, create a **new accoun
 If `https://host` gives **Connection refused** and the published NetBox port speaks HTTP on 8000, use the actual scheme and port. The account page selects the target. An HTTPS listener on 443 must be configured separately at the server or reverse proxy.
 
 - **200 + NetBox version** confirms a recognizable status response. Some NetBox instances allow anonymous status checks. Check snapshot events separately for inventory permissions.
-- **401 / 403**: check token value, expiry, allowed client IPs and the API user's access.
+- **401 / 403**: the add-on recognizes NetBox authentication errors without echoing the raw body. For v2, paste the complete value shown when creating the token, including the `nbt_` prefix, key, dot and secret. The key displayed later is insufficient. If the secret is lost, create a new read-only token. If source filtering is enabled, verify the address NetBox sees for this collector, including any NAT. For a successful status test and a denied devices probe, check `dcim.view_device` and object restrictions.
 - **404 or redirect**: confirm the final base URL and proxy path.
 - **TLS, DNS or timeout**: check certificate trust and connectivity on the collection tier.
 
