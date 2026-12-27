@@ -68,11 +68,6 @@ SCHEME = """<scheme>
         <required_on_create>false</required_on_create>
         <data_type>number</data_type>
       </arg>
-      <arg name="sourcetype">
-        <title>Sourcetype prefix</title>
-        <description>Prefix used to build per-object sourcetypes such as netbox:device. Default netbox.</description>
-        <required_on_create>false</required_on_create>
-      </arg>
       <arg name="fields_virtual_machines">
         <title>virtual_machines fields</title>
         <description>Optional comma-separated allowlist of emitted virtual_machines fields. Empty emits the whole object. object_type and id are always kept.</description>
