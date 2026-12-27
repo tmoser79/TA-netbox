@@ -167,6 +167,7 @@ page_size = 250
 | `credential_name` / `credential_realm` | Token location in the Splunk credential store |
 | `verify_ssl` | Must be `true`. TLS certificate verification cannot be disabled |
 | `object_types` | Subset of the implemented NetBox object types. Default is all of them |
+| `omit_null_fields` | Defaults to `true`. Remove JSON nulls after field selection, including in `source_record`. Set `false` to retain explicit nulls. |
 | `fields_<object_type>` | Optional comma-separated allowlist for one type, for example `fields_devices = nt_host,ip,mac,status,site`. Empty or omitted emits the whole object. A non-empty list keeps the named fields plus `object_type` and `id` |
 | `sourcetype` | Prefix for per-object sourcetypes (`netbox` produces `netbox:device`, and so on) |
 | `index` | Destination index |
@@ -185,6 +186,14 @@ There is no checkbox UI for field selection. CIM aliases at search time can use 
 Restart Splunk or reload inputs after saving the stanza.
 
 A daily interval matches typical CMDB enrichment cadence. The script runs once per interval, writes the snapshot, and exits.
+
+### Omit null fields
+
+In **Inputs → Edit → Snapshot**, **Omit null fields** is enabled by default for all object types. Set `omit_null_fields = false` in the input stanza or clear this option to preserve the original nulls. This also applies to existing inputs that inherit the default.
+
+The collector first shapes the event and applies any field allowlist, then removes null properties recursively, including those in `source_record`. It also removes null array entries, so their positions can change. Zero, false, empty strings, empty lists and empty objects are retained. The API response, source data in NetBox and earlier Splunk events are unaffected.
+
+For example, `{"id":7,"ip":null,"source_record":{"weight":0,"enabled":false,"role":null}}` becomes `{"id":7,"source_record":{"weight":0,"enabled":false}}`. To reduce the volume downloaded from NetBox, use API field selection separately. The checkbox reduces the JSON sent to Splunk.
 
 ## Collection behavior
 
@@ -209,7 +218,7 @@ Each event is one JSON object. Splunk extracts the JSON keys at search time. Fla
 | `status` | Object status value |
 | `site` | Site name |
 
-The original NetBox payload is kept in `source_record`. Collection time is `snapshot_time` and is also used as the Splunk event time.
+The NetBox payload is kept in `source_record` when selected, subject to the null filter. Collection time is `snapshot_time` and is also used as the Splunk event time.
 
 NetBox `last_updated` is copied to `netbox_last_updated`. It is **not** mapped to last seen. NetBox describes intended inventory state, not the last time an asset was observed on the network. Exposure Analytics sources built from this data should be treated as passive CMDB context.
 

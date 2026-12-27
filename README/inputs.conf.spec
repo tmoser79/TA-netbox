@@ -35,6 +35,11 @@ python.required = 3.9, 3.13
 * Python versions supported by this modular input.
 * Splunk selects the highest available version from this list.
 
+omit_null_fields = <boolean>
+* Default: true. Remove null values after field selection, including nested
+  source_record properties and null list entries. Keep false, 0, empty strings,
+  empty objects and empty lists. Set false to preserve explicit JSON nulls.
+
 object_types = <string>
 * Comma-separated object types to collect in each full snapshot.
 * Valid values: devices, virtual_machines, ip_addresses, mac_addresses, sites,

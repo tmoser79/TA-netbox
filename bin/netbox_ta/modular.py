@@ -64,6 +64,12 @@ SCHEME = """<scheme>
         <required_on_create>false</required_on_create>
         <data_type>boolean</data_type>
       </arg>
+      <arg name="omit_null_fields">
+        <title>Omit null fields</title>
+        <description>Remove JSON null values recursively from the snapshot after field selection. Enabled by default.</description>
+        <required_on_create>false</required_on_create>
+        <data_type>boolean</data_type>
+      </arg>
       <arg name="object_types">
         <title>Object types</title>
         <description>Comma-separated object types. Default is every implemented type, including devices, interfaces, prefixes, and the other CMDB objects listed in inputs.conf.spec.</description>
@@ -307,6 +313,7 @@ def _run_stanza(definition: Dict[str, Any], stanza: Dict[str, Any]) -> None:
         input_name=stanza["name"],
         netbox_url=url,
         field_allowlists=field_allowlists,
+        omit_null_fields=_as_bool(params.get("omit_null_fields"), default=True),
     )
 
     sys.stdout.write("</stream>\n")
@@ -345,6 +352,7 @@ def _validate_params(params: Dict[str, str]) -> None:
         normalize_base_url(params.get("netbox_url") or "", allow_http=_as_bool(params.get("allow_http"), default=False))
     parse_object_types(params.get("object_types"))
     parse_field_allowlists(params)
+    _as_bool(params.get("omit_null_fields"), default=True)
     if params.get("page_size"):
         clamp_page_size(params.get("page_size"))
     if params.get("verify_ssl") not in (None, ""):

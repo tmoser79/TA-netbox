@@ -19,6 +19,8 @@ assert next(f for f in account["entity"] if f["field"] == "api_token")["encrypte
 service = config["pages"]["inputs"]["services"][0]
 assert service["name"] == "netbox"
 fields = {item["field"]: item for item in service["entity"]}
+assert fields["omit_null_fields"]["type"] == "checkbox"
+assert fields["omit_null_fields"]["defaultValue"] is True
 assert "api_token" not in fields
 assert fields["account"]["options"]["referenceName"] == "account"
 assert fields["object_types"]["options"]["items"]

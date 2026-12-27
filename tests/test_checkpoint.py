@@ -18,6 +18,12 @@ from netbox_ta.events import DEFAULT_OBJECT_TYPES
 
 
 class CheckpointTests(unittest.TestCase):
+    def test_changing_json_null_policy_invalidates_partial_snapshots(self):
+        from netbox_ta.checkpoint import input_fingerprint
+
+        args = ("https://cmdb.example", ["devices"], 250)
+        self.assertNotEqual(input_fingerprint(*args), input_fingerprint(*args, omit_null_fields=False))
+
     def test_failed_page_is_retried_and_success_clears_checkpoint(self):
         first = "https://netbox.example.com/api/dcim/devices/?limit=1&start=0"
         second = "https://netbox.example.com/api/dcim/devices/?limit=1&start=2"

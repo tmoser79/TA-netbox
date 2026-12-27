@@ -118,6 +118,15 @@ def apply_field_allowlist(
     return {key: value for key, value in event.items() if key in keep}
 
 
+def _without_nulls(value: Any) -> Any:
+    """Drop JSON nulls without modifying the API record or dropping falsey values."""
+    if isinstance(value, dict):
+        return {key: _without_nulls(item) for key, item in value.items() if item is not None}
+    if isinstance(value, list):
+        return [_without_nulls(item) for item in value if item is not None]
+    return value
+
+
 def collect_snapshot(
     client: NetBoxClient,
     object_types: Iterable[str],
@@ -127,6 +136,7 @@ def collect_snapshot(
     input_name: str = "default",
     netbox_url: Optional[str] = None,
     field_allowlists: Optional[Dict[str, List[str]]] = None,
+    omit_null_fields: bool = True,
 ) -> Dict[str, int]:
     selected = list(object_types)
     snapshot_time = utc_now_iso()
@@ -135,7 +145,8 @@ def collect_snapshot(
     ckpt_file = None
     allowlists = field_allowlists or {}
     fingerprint = input_fingerprint(
-        netbox_url or client.base_url, selected, client.page_size, allowlists
+        netbox_url or client.base_url, selected, client.page_size, allowlists,
+        omit_null_fields=omit_null_fields,
     )
     state = None
     if checkpoint_dir:
@@ -161,7 +172,10 @@ def collect_snapshot(
         ):
             for record in page["results"]:
                 event = shape_event(object_key, record, snapshot_time=snapshot_time)
-                emit(apply_field_allowlist(event, allowlists.get(object_key)), sourcetype)
+                event = apply_field_allowlist(event, allowlists.get(object_key))
+                if omit_null_fields:
+                    event = _without_nulls(event)
+                emit(event, sourcetype)
                 counts[object_key] += 1
 
             if ckpt_file:

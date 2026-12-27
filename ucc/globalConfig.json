@@ -186,6 +186,13 @@
                 }
               ],
               "help": "Number of objects per NetBox request. Every page is collected."
+            },
+            {
+              "type": "checkbox",
+              "field": "omit_null_fields",
+              "label": "Omit null fields",
+              "defaultValue": true,
+              "help": "Drop nulls from emitted JSON, including nested objects and list entries in source_record. Keep false, 0, empty strings and empty containers. Clear this to preserve explicit nulls."
             }
           ],
           "title": "NetBox inventory"
@@ -237,7 +244,7 @@
   "meta": {
     "name": "TA-netbox",
     "restRoot": "TA-netbox",
-    "version": "1.1.2",
+    "version": "1.2.0",
     "displayName": "Add-on for NetBox",
     "schemaVersion": "0.0.10",
     "supportedThemes": [

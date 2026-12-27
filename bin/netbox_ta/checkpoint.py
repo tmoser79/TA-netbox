@@ -17,6 +17,7 @@ def input_fingerprint(
     object_types: list,
     page_size: int,
     field_allowlists: Optional[Dict[str, Any]] = None,
+    *, omit_null_fields: bool = True,
 ) -> str:
     material = json.dumps(
         {
@@ -24,6 +25,7 @@ def input_fingerprint(
             "object_types": list(object_types),
             "page_size": int(page_size),
             "field_allowlists": field_allowlists or {},
+            "omit_null_fields": omit_null_fields,
         },
         sort_keys=True,
         separators=(",", ":"),
