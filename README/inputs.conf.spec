@@ -1,5 +1,10 @@
 [netbox://<name>]
+account = <string>
+* Name of a NetBox connection created under Configuration > Account.
+* The account supplies both URL and token. Leave unset for legacy inputs.
+
 netbox_url = <string>
+* For legacy inputs with no account only.
 * Base URL of the NetBox instance, for example https://netbox.example.com
 * Must use https. Plain HTTP is rejected.
 * Do not include a trailing /api path; the add-on appends REST endpoints itself.

@@ -10,7 +10,7 @@ Splunk technology add-on, app id `TA-netbox`, that periodically polls the NetBox
 
 The collector takes a **full periodic snapshot**. It does not stream NetBox change events. Each successful run emits the current set of selected objects so later lookups and entity discovery can be rebuilt from a complete inventory.
 
-The app id and install folder stay `TA-netbox`. The display name is `Add-on for NetBox`. The credential realm remains `TA-netbox`.
+The app id and install folder stay `TA-netbox`. The display name is `Add-on for NetBox`. The legacy credential realm remains `TA-netbox`.
 
 ## Input design
 
@@ -46,21 +46,31 @@ Each run collects any combination of:
 
 The default selection is all of these types. One JSON event is written per object. `object_types` can still limit a stanza to a subset.
 
+## Configure in Splunk Web
+
+Open **Apps → Add-on for NetBox → Inputs** on the heavy forwarder. The landing page lists this server's inputs, account, destination index, interval and status. Admins can create, edit, clone, enable, disable and delete input stanzas.
+
+1. In **Configuration → Account → Add**, enter a name such as `home`, the HTTPS base URL of your NetBox and a complete read-only API token. Splunk UCC encrypts the token in the collector's credential store. Use a URL trusted by the collector and omit the API path. Each account binds a token to a specific server.
+2. Open **Inputs → Create New Input**. Name the input, choose the account, enter the interval in seconds and select the destination index. For a first snapshot choose `devices`, `virtual_machines` and `ip_addresses`. Adjust the API page size and optional comma-separated field lists if needed.
+3. Save with **Add** and check the Status column. Enable the input if it is disabled. To change the schedule, use **Edit** on that row. The same account can serve several inputs.
+4. Verify the resulting events on the search head with `index=netbox sourcetype=netbox:* | stats count by sourcetype`. Use the selected index. In a distributed deployment create the account and input only on the collector. Keep the search-head copy for search-time knowledge objects.
+
+Use the generated TGZ or ZIP from the release assets. The GitHub source archives omit the generated UCC views, REST handlers and libraries. On upgrade, preserve the existing local configuration. Existing stanzas using `netbox_url` and credential-store references still work. To migrate a stanza, create an account on this host and select it when editing that input. The account supplies both URL and token. Avoid scheduling a second input for the same inventory.
+
+The local URL is `https://<heavy-forwarder>:8000/en-US/app/TA-netbox/inputs` when Splunk Web uses TLS on port 8000. If Web is disabled, use the manual instructions below. The account and input forms require admin or sc_admin access. Check any local app.conf visibility overrides after updating from a hidden version.
+
 ## Package the app
 
-[Create a release with the title TA-netbox](https://github.com/tmoser79/TA-netbox/releases/new?title=TA-netbox). Choose a tag and publish the release. GitHub Actions attaches the tagged TGZ and ZIP packages, both with a single `TA-netbox/` directory.
-
-Build a Cloud-ready archive that extracts to a single `TA-netbox` directory. Exclude tests, Git metadata, bytecode, and hidden files.
+[Create a release with the title TA-netbox](https://github.com/tmoser79/TA-netbox/releases/new?title=TA-netbox). Release builds generate the native Splunk UCC views and REST handlers before attaching both packages. For a local build, use a Python 3.11 virtual environment and run:
 
 ```bash
-rm -rf /tmp/ta-pack && mkdir -p /tmp/ta-pack/TA-netbox
-tar -C . --exclude='.git' --exclude='tests' --exclude='__pycache__' \
-  --exclude='.gitignore' --exclude='*.pyc' -cf - . \
-  | tar -C /tmp/ta-pack/TA-netbox -xf -
-find /tmp/ta-pack/TA-netbox -type d -exec chmod 755 {} \;
-find /tmp/ta-pack/TA-netbox -type f -exec chmod 644 {} \;
-chmod 755 /tmp/ta-pack/TA-netbox/bin/netbox.py
-tar -C /tmp/ta-pack -czf TA-netbox.tgz TA-netbox
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r ucc/requirements-build.txt
+python ucc/build.py
+python -B ucc/check_package.py
+chmod 755 output/TA-netbox/bin/netbox.py
+tar -C output -czf TA-netbox.tgz TA-netbox
 ```
 
 Validate the package with AppInspect before upload:
@@ -73,18 +83,16 @@ splunk-appinspect inspect TA-netbox.tgz --mode precert --included-tags private_c
 
 ## Heavy forwarder install
 
-1. Copy this directory to the heavy forwarder as `$SPLUNK_HOME/etc/apps/TA-netbox`.
-2. Create the destination index if it does not already exist, for example `netbox`. Index creation is an admin task and is not done by the add-on.
-3. Restart Splunk, or reload the app.
-4. Confirm the modular input is registered:
+1. Install the generated TGZ in Splunk Web under **Apps → Manage Apps → Install app from file**. For an update, select **Upgrade app**. When using a deployment server, deploy the same built folder to the collector.
+2. Create the destination index (for example `netbox`) on the indexers.
+3. Restart Splunk on the collector to register the UCC endpoints. Confirm **Add-on for NetBox** is enabled and visible in Manage Apps. Refresh Splunk Web after upgrading.
+4. Open **Apps → Add-on for NetBox → Inputs**. If the modular input fails to register, inspect its XML on the collector:
 
 ```bash
 $SPLUNK_HOME/bin/splunk cmd python $SPLUNK_HOME/etc/apps/TA-netbox/bin/netbox.py --scheme
 ```
 
-Search-time field extraction for the JSON sourcetypes is defined in `default/props.conf` with `KV_MODE = json`. The add-on does not use indexed JSON extraction. Install the app on search heads so those props are available at search time.
-
-The modular input declares `python.version = python3` and `python.required = 3.9, 3.13`. Splunk selects the highest available interpreter from that list. The collector uses the standard library only.
+Search-time field extraction uses `KV_MODE = json` in default/props.conf. Deploy the app to the search head for these definitions. Snapshots run on the collector using the packaged UCC libraries for the UI and encrypted account lookup.
 
 ## Splunk Cloud install
 
@@ -94,9 +102,11 @@ Upload the packaged `TA-netbox.tgz` as a private app. Splunk Cloud reruns AppIns
 - Classic Experience: modular inputs run on an Inputs Data Manager. Self-service install on the IDM is not available; request the vetted package through Splunk Support. Also install the app on the search tier so `props.conf` is available.
 - Enterprise Security search heads should receive the app when ES mapping will run there. Keep the input enabled on only one collection tier so the snapshot is not ingested twice.
 
-Store the NetBox token with the credential-store REST endpoint as `sc_admin`. Do not put the token in `inputs.conf` or `passwords.conf`.
+On a collector with Splunk Web, use Configuration → Account. On a headless collector use the credential-store REST endpoint as `sc_admin`. Do not put the token in `inputs.conf` or `passwords.conf`.
 
-## Store the API token
+## Manual setup for collectors without Splunk Web
+
+#### Store the API token
 
 Create a **read-only** NetBox API token. Prefer a v2 token (`nbt_<key>.<token>`). The add-on sends `GET` only and never writes to NetBox.
 
@@ -119,7 +129,7 @@ Default credential coordinates:
 
 Override them per input with `credential_realm` and `credential_name` if needed.
 
-## Configure the input
+### Configure the input
 
 Create `$SPLUNK_HOME/etc/apps/TA-netbox/local/inputs.conf`:
 
@@ -169,7 +179,7 @@ A daily interval matches typical CMDB enrichment cadence. The script runs once p
 - Transient HTTP failures (`429`, `500`, `502`, `503`, `504`) and connection errors are retried with backoff.
 - After each successfully indexed page the input writes a checkpoint under the modular-input checkpoint directory. A failed run resumes at the unfinished page instead of skipping the rest of that object type. The checkpoint is removed only after every selected type finishes. The next successful interval starts a new full snapshot from the beginning.
 - Authentication uses `Authorization: Bearer nbt_...` for v2 tokens and `Authorization: Token ...` for legacy v1 tokens.
-- NetBox is contacted only over HTTPS with certificate verification enabled. The token is read from the Splunk credential store with the modular-input session key.
+- NetBox is contacted only over HTTPS with certificate verification enabled. The input uses its local session key to resolve a UCC connection or legacy credential-store reference.
 
 ## Event fields
 

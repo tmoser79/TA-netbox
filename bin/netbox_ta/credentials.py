@@ -51,7 +51,7 @@ def fetch_splunk_credential(
         raise CredentialError("credential_name is required")
 
     realm = credential_realm or DEFAULT_REALM
-    cred_id = "{0}:{1}".format(realm, credential_name)
+    cred_id = "{0}:{1}:".format(realm, credential_name)
     encoded = urllib.parse.quote(cred_id, safe="")
     base = server_uri.rstrip("/")
     url = (

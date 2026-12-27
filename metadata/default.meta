@@ -4,3 +4,10 @@ export = system
 
 [inputs]
 export = system
+
+[views]
+access = read : [ admin, sc_admin ], write : [ admin, sc_admin ]
+export = none
+
+[nav]
+export = none

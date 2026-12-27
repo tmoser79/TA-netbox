@@ -30,11 +30,17 @@ SCHEME = """<scheme>
   <use_single_instance>false</use_single_instance>
   <endpoint>
     <args>
+      <arg name="account">
+        <title>NetBox account</title>
+        <description>Account created in Configuration, or omit for a legacy netbox_url input.</description>
+        <required_on_create>false</required_on_create>
+        <required_on_edit>false</required_on_edit>
+      </arg>
       <arg name="netbox_url">
         <title>NetBox base URL</title>
         <description>Base URL of the NetBox instance, for example https://netbox.example.com</description>
-        <required_on_create>true</required_on_create>
-        <required_on_edit>true</required_on_edit>
+        <required_on_create>false</required_on_create>
+        <required_on_edit>false</required_on_edit>
       </arg>
       <arg name="credential_name">
         <title>Credential name</title>
@@ -240,12 +246,19 @@ def _run_stanza(definition: Dict[str, Any], stanza: Dict[str, Any]) -> None:
     params = stanza["params"]
     _validate_params(params)
 
-    token = fetch_splunk_credential(
-        server_uri=definition.get("server_uri") or "",
-        session_key=definition.get("session_key") or "",
-        credential_name=params.get("credential_name") or DEFAULT_CREDENTIAL_NAME,
-        credential_realm=params.get("credential_realm") or DEFAULT_REALM,
-    )
+    if params.get("account"):
+        # Resolve the URL and token together so a stanza cannot redirect a saved token.
+        from netbox_ta.account import load_account
+
+        url, token = load_account(definition.get("session_key") or "", params["account"])
+    else:
+        url = params["netbox_url"]
+        token = fetch_splunk_credential(
+            server_uri=definition.get("server_uri") or "",
+            session_key=definition.get("session_key") or "",
+            credential_name=params.get("credential_name") or DEFAULT_CREDENTIAL_NAME,
+            credential_realm=params.get("credential_realm") or DEFAULT_REALM,
+        )
 
     verify_ssl = _as_bool(params.get("verify_ssl"), default=True)
     if not verify_ssl:
@@ -259,7 +272,7 @@ def _run_stanza(definition: Dict[str, Any], stanza: Dict[str, Any]) -> None:
     source = "netbox:{0}".format(stanza["name"])
 
     client = NetBoxClient(
-        netbox_url=params["netbox_url"],
+        netbox_url=url,
         token=token,
         verify_ssl=verify_ssl,
         page_size=page_size,
@@ -284,7 +297,7 @@ def _run_stanza(definition: Dict[str, Any], stanza: Dict[str, Any]) -> None:
         sourcetype_prefix=sourcetype_prefix,
         checkpoint_dir=definition.get("checkpoint_dir") or None,
         input_name=stanza["name"],
-        netbox_url=normalize_base_url(params["netbox_url"]),
+        netbox_url=normalize_base_url(url),
         field_allowlists=field_allowlists,
     )
 
@@ -320,7 +333,8 @@ def _write_event(
 
 
 def _validate_params(params: Dict[str, str]) -> None:
-    normalize_base_url(params.get("netbox_url") or "")
+    if not params.get("account"):
+        normalize_base_url(params.get("netbox_url") or "")
     parse_object_types(params.get("object_types"))
     parse_field_allowlists(params)
     if params.get("page_size"):

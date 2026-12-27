@@ -29,14 +29,22 @@ jobs:
           ref: refs/tags/${{ env.TAG }}
           persist-credentials: false
 
-      - name: Package the Splunk app
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Test the collector and generate the UCC interface
+        run: |
+          python -m pip install -r ucc/requirements-build.txt
+          python -B -m unittest discover -s tests
+          python ucc/build.py
+          python -B ucc/check_package.py
+
+      - name: Package the Splunk add-on
         run: |
           repo="${GITHUB_REPOSITORY#*/}"
-          base="$repo-${TAG//\//-}"
-          mkdir -p "$RUNNER_TEMP/package/$repo"
-          git archive HEAD README README.md app.manifest bin default metadata |
-            tar -xf - -C "$RUNNER_TEMP/package/$repo"
-          cd "$RUNNER_TEMP/package"
+          base="${repo}-${TAG//\//-}"
+          cd output
           find "$repo" -type d -exec chmod 755 {} +
           find "$repo" -type f -exec chmod 644 {} +
           chmod 755 "$repo/bin/netbox.py"
